@@ -102,10 +102,19 @@
     "SEX_SEVEN": {
       "duration_days": 30,
       "max_uses": 5,
-      "used_count": 1,
+      "used_count": 0,
       "created_at": "2026-04-11T17:49:01.908485",
       "created_by": "Danil Kisel",
       "expires_at": "2027-04-11T17:49:01.908796",
+      "active": true
+    },
+    "KISEL-CTF5WA-SUVTDG": {
+      "duration_days": 30,
+      "max_uses": 5,
+      "used_count": 0,
+      "created_at": "2026-11-25T16:14:21.639228",
+      "created_by": "admin",
+      "expires_at": "2027-11-25T16:14:21.639232",
       "active": true
     }
   },

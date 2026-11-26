@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #0e0f12;
+    color: #e7e9ed;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 28px 16px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: .2px;
+    text-align: center;
+    max-width: min(90vw, 900px);
+    overflow-wrap: anywhere;
+  }
+  video {
+    width: min(92vw, 1280px);
+    max-height: 76vh;
+    border-radius: 12px;
+    background: #000;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
+    outline: none;
+  }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #2b2e35;
+    border-radius: 9px;
+    background: #171a1f;
+    color: #e7e9ed;
+    padding: 9px 15px;
+    font-size: 14px;
+    font-family: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .btn:hover { background: #1e2228; border-color: #3a3e46; }
+  .msg {
+    margin: 0;
+    color: #9aa1ab;
+    font-size: 15px;
+    line-height: 1.6;
+    text-align: center;
+    max-width: min(90vw, 640px);
+  }
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    transform: translateX(-50%) translateY(8px);
+    background: #1e2228;
+    border: 1px solid #3a3e46;
+    color: #e7e9ed;
+    border-radius: 9px;
+    padding: 9px 15px;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity .18s ease, transform .18s ease;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1 id="title" hidden></h1>
+  <video id="player" controls preload="metadata" playsinline hidden></video>
+  <div class="controls" id="buttons" hidden>
+    <button id="copyBtn" class="btn" type="button">🔗 Copy link</button>
+    <a id="downloadBtn" class="btn" download>⬇ Download</a>
+  </div>
+  <p class="msg" id="hint" hidden></p>
+  <div id="toast" role="status" hidden>Link copied ✓</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------
+     Standalone video viewer — no dependencies, works from file:// or
+     from any web server.
+
+     How ?v= is interpreted (first match wins):
+       1. v=https://example.com/clip.mp4   full URL (http/https/file)
+       2. v=./clip.mp4 or ../clips/a.mp4   path relative to this page
+       3. v=clip.mp4                        bare filename:
+            - BASE_URL + clip.mp4 when BASE_URL below is set
+            - otherwise relative to this page
+
+     Optional: t=My%20Title  sets the displayed title
+     (otherwise the filename is prettified).
+     ------------------------------------------------------------------ */
+
+  // Hosted mode: where bare filenames resolve (server download dir).
+  // Set to "" to always resolve filenames relative to this HTML file.
+  var BASE_URL = "https://desktop.kiselgram.ru/download/";
+
+  var ALLOWED_PROTOCOLS = { "http:": 1, "https:": 1, "file:": 1 };
+
+  var titleEl = document.getElementById("title");
+  var playerEl = document.getElementById("player");
+  var buttonsEl = document.getElementById("buttons");
+  var hintEl = document.getElementById("hint");
+  var toastEl = document.getElementById("toast");
+  var copyBtn = document.getElementById("copyBtn");
+  var downloadBtn = document.getElementById("downloadBtn");
+
+  function showHint(text) {
+    hintEl.textContent = text;
+    hintEl.hidden = false;
+  }
+
+  function lastSegment(u) {
+    var seg = (u.pathname || "").split("/").pop() || "";
+    try { return decodeURIComponent(seg); } catch (e) { return seg; }
+  }
+
+  // -> { url, filename } or null
+  function parseVideo(raw) {
+    if (!raw) return null;
+
+    // 1. Absolute URL
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+      var u;
+      try { u = new URL(raw); } catch (e) { return null; }
+      if (!ALLOWED_PROTOCOLS[u.protocol]) return null;
+      return { url: u.href, filename: lastSegment(u) };
+    }
+
+    // 2. Explicit relative path
+    if (/^\.{1,2}\//.test(raw)) {
+      try {
+        var r = new URL(raw, location.href);
+        return { url: r.href, filename: lastSegment(r) };
+      } catch (e) { return null; }
+    }
+
+    // 3. Bare filename
+    if (raw === "." || raw === ".." || /[\/\\]/.test(raw)) return null;
+    if (BASE_URL) {
+      return { url: BASE_URL + encodeURIComponent(raw), filename: raw };
+    }
+    try {
+      var b = new URL(raw, location.href);
+      return { url: b.href, filename: raw };
+    } catch (e) { return null; }
+  }
+
+  function prettyTitle(filename) {
+    var base = String(filename || "").replace(/\.[a-z0-9]{1,5}$/i, "");
+    base = base.replace(/[_-]+/g, " ").trim();
+    if (!base) return "Video";
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  }
+
+  var params = new URLSearchParams(location.search);
+  var rawV = params.get("v");
+  var video = parseVideo(rawV);
+
+  if (!rawV) {
+    showHint("No video specified — add ?v= to the address, e.g. viewer.html?v=clip.mp4, or pass a full https:// link.");
+    return;
+  }
+  if (!video) {
+    showHint("Couldn't use that ?v= value — try a plain filename, ./relative-path.mp4, or an http(s) URL.");
+    return;
+  }
+
+  var title = (params.get("t") || "").trim() || prettyTitle(video.filename);
+  titleEl.textContent = title;
+  document.title = title;
+  titleEl.hidden = false;
+
+  playerEl.src = video.url;
+  playerEl.hidden = false;
+
+  buttonsEl.hidden = false;
+  downloadBtn.href = video.url;
+  if (video.filename) downloadBtn.setAttribute("download", video.filename);
+
+  playerEl.addEventListener("error", function () {
+    playerEl.hidden = true;
+    buttonsEl.hidden = true;
+    showHint("Could not load the video — check the ?v= value or that the file exists.");
+  });
+
+  // ---- Copy link ----
+  var toastTimer = null;
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove("show");
+    }, 1600);
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  copyBtn.addEventListener("click", function () {
+    var text = location.href;
+    var ok = function () { toast("Link copied ✓"); };
+    var fail = function () { toast("Copy failed — use the address bar"); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(ok, function () {
+        if (legacyCopy(text)) ok(); else fail();
+      });
+    } else if (legacyCopy(text)) {
+      ok();
+    } else {
+      fail();
+    }
+  });
+})();
+</script>
+</body>
+</html>

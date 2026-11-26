@@ -5,6 +5,8 @@
 {% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/k.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/otp_widget.css') }}?v=2">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
 {% endblock %}
 {% block content %}
 <div id="splashScreen" class="k-splash">
@@ -12,6 +14,12 @@
   <div class="k-splash-bar"><div class="k-splash-fill" id="splashFill"></div></div>
 </div>
 <div class="k-app" id="app">
+<svg style="position: absolute; width: 0; height: 0;" aria-hidden="true">
+  <filter id="liquid-refraction">
+    <feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="3" result="noise" />
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="25" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
   <button class="k-menu-btn" id="menuBtn" aria-label="Menu">
     <span></span><span></span><span></span>
   </button>
@@ -33,6 +41,8 @@
       <a class="k-nav-item" data-view="search" onclick="K.views.show('search')"><i class="fas fa-search"></i><span>Search</span></a>
       <a class="k-nav-item" data-view="calls" onclick="K.views.show('calls')"><i class="fas fa-phone-alt"></i><span>Calls</span></a>
       <a class="k-nav-item" data-view="music" onclick="K.views.show('music')"><i class="fas fa-music"></i><span>My Music</span></a>
+      <a class="k-nav-item" data-view="map" onclick="K.views.show('map')"><i class="fas fa-map-marked-alt"></i><span>Map</span></a>
+      <a class="k-nav-item" onclick="K.notify.open()"><i class="fas fa-bell"></i><span>Notifications</span><b class="k-nav-badge" id="notifBadge" style="display:none"></b></a>
     </nav>
     <div class="k-nav-bottom">
       <a class="k-nav-item" onclick="K.settings.toggleTheme()"><i class="fas fa-moon" id="navThemeIcon"></i><span id="navThemeLabel">Dark mode</span></a>
@@ -120,6 +130,20 @@
       <div class="k-messages-scroll" id="musicList"><div class="k-loader"></div></div>
     </div>
 
+    <div class="k-panel map-panel" id="panel-map">
+      <div class="k-panel-header">
+        <button class="k-back-btn" onclick="K.views.show('chats')"><i class="fas fa-arrow-left"></i></button>
+        <h2>World Map</h2>
+        <select id="mapChatSelect" onchange="K.map.loadSelectedLocations()" style="margin-left:auto;font-size:12px;padding:4px 8px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-primary)">
+          <option value="all">All chats</option>
+        </select>
+      </div>
+      <div class="k-map-wrap" id="mapWrap">
+        <div id="map"></div>
+        <div id="mapLocationsCount" style="position:absolute;bottom:12px;left:12px;z-index:10;background:rgba(255,255,255,0.9);color:#1e2f3e;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:600;display:none"></div>
+      </div>
+    </div>
+
     <div class="k-panel settings-panel k-settings-full" id="panel-settings">
       <div class="k-panel-header">
         <button class="k-back-btn" onclick="K.views.show('chats')"><i class="fas fa-arrow-left"></i></button>
@@ -136,9 +160,17 @@
         <button class="k-stab" data-tab="bots" onclick="K.settings.switchTab('bots')">Bots</button>
         <button class="k-stab" data-tab="qrlogin" onclick="K.settings.switchTab('qrlogin');K.qrlogin.showQR()">QR Login</button>
         <button class="k-stab" data-tab="invite" onclick="K.settings.switchTab('invite');K.settings.loadInvite()">Invite</button>
+        <button class="k-stab" data-tab="premium" onclick="K.settings.switchTab('premium');K.settings.loadPremium()"><i class="fas fa-crown" style="color:#f0c040"></i> Premium</button>
 
       </div>
       <div class="k-settings-tab-content" data-tab="appearance">
+        <div class="k-settings-section">
+          <h3>Theme</h3>
+          <div class="k-theme-toggle" onclick="if(event.target.closest('.k-switch')) return; K.settings.toggleTheme()">
+            <span><i class="fas fa-moon" id="themeIcon"></i> <span id="themeLabel">Dark Mode</span></span>
+            <label class="k-switch" onclick="event.stopPropagation()"><input type="checkbox" id="themeSwitch" onchange="K.settings.toggleTheme()"><span class="k-slider"></span></label>
+          </div>
+        </div>
         <div class="k-settings-section">
           <h3>Font Size</h3>
           <div class="k-font-options">
@@ -158,9 +190,14 @@
           </div>
         </div>
         <div class="k-settings-section">
+          <h3>Sunset Glass</h3>
+          <div class="k-settings-item"><span>🌅 Sunset Glass Mode</span><input type="checkbox" id="liquidGlassMode" onchange="K.settings.setLiquidGlass(this.checked)"></div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Lake sunset + liquid glass + forced dark mode — toggle on/off</div>
+        </div>
+        <div class="k-settings-section">
           <h3>Developer</h3>
           <div class="k-settings-item"><span>Show peer / user IDs</span><input type="checkbox" id="showPeerIds" onchange="K.settings.setShowPeerIds(this.checked)"></div>
-          <div class="k-settings-item"><span>Dynamic Lake Backgrounds</span><input type="checkbox" id="lakeBackgrounds" onchange="K.settings.startLakeBackgrounds()"></div>
+          <div class="k-settings-item" style="opacity:0.6"><span>🌅 Dynamic Lake Backgrounds <small style="background:linear-gradient(90deg,#ff7a00,#ff00c8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:700">· Coming in Kiselgram 5</small></span><input type="checkbox" disabled title="Coming soon in Kiselgram 5 — live weather &amp; 24h lake cycle"></div>
         </div>
       </div>
       <div class="k-settings-tab-content" data-tab="colors" style="display:none">
@@ -219,11 +256,12 @@
         <div class="k-settings-tab-content" data-tab="themes" style="display:none">
           <div class="k-settings-section">
             <div class="k-settings-title">Saved Themes</div>
-            <div id="savedThemes"></div>
+            <div id="themeList"></div>
+            <div id="savedThemes" style="display:none"></div>
           </div>
           <div class="k-settings-section">
             <div class="k-settings-title">Export / Import</div>
-            <div class="k-settings-row"><button class="k-btn k-btn-secondary" onclick="K.settings.exportTheme()" style="flex:1"><i class="fas fa-file-export"></i> Export</button><button class="k-btn k-btn-secondary" onclick="K.settings.importTheme()" style="flex:1"><i class="fas fa-file-import"></i> Import</button></div>
+            <div class="k-settings-row" style="display:flex;gap:8px"><button class="k-btn k-btn-secondary" onclick="K.settings.exportTheme()" style="flex:1"><i class="fas fa-file-export"></i> Export</button><button class="k-btn k-btn-secondary" onclick="K.settings.importTheme()" style="flex:1"><i class="fas fa-file-import"></i> Import</button></div>
           </div>
           <div class="k-settings-section">
             <div class="k-settings-title">Default Theme</div>
@@ -276,6 +314,45 @@
             </div>
           </div>
         </div>
+        <div class="k-settings-tab-content" data-tab="premium" style="display:none">
+          <div class="k-settings-section" style="text-align:center;padding:16px 0">
+            <h3 style="margin:10px 0 4px;background:linear-gradient(135deg,#fb6340,#2dce89);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-size:22px;font-weight:800">Kiselgram Premium</h3>
+            <div style="font-size:12px;color:var(--text-muted)">Stars • WebApp • <code style="font-size:10px">5285476321705633458</code> <img src="/static/custom_emoji/kiselgram_premium.webp" style="width:18px;height:18px;vertical-align:middle" alt="⭐"></div>
+            <div id="premiumStatus" style="margin:12px 0;padding:10px;border-radius:12px;background:var(--bg-surface);border:1px solid var(--border-color);font-size:13px;display:none"></div>
+          </div>
+          <div class="k-settings-section">
+            <div class="k-settings-title">Perks</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
+              <div style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px">🎨</div><div style="font-size:11px;font-weight:600">Fonts</div></div>
+              <div style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px">📸</div><div style="font-size:11px;font-weight:600">Stories</div></div>
+              <div style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px">🖼️</div><div style="font-size:11px;font-weight:600">Wallpapers</div></div>
+              <div style="background:var(--bg-surface);border:1px solid var(--border-color);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px">🤖</div><div style="font-size:11px;font-weight:600">Bots API</div></div>
+            </div>
+          </div>
+          <div class="k-settings-section">
+            <div class="k-settings-title">Plans — Telegram Stars (XTR)</div>
+            <div style="display:flex;gap:10px;margin:10px 0">
+              <div id="premiumPlanMonthly" class="k-settings-item" style="flex:1;flex-direction:column;align-items:center;gap:4px;padding:14px;border:2px solid var(--border-color);border-radius:14px;cursor:pointer" onclick="K.settings.selectPremiumPlan('monthly')">
+                <div style="font-weight:700">1 month</div><div style="font-size:22px;font-weight:800;background:linear-gradient(135deg,#fb6340,#2dce89);-webkit-background-clip:text;-webkit-text-fill-color:transparent" id="premiumPriceMonthly">150 ⭐</div><div style="font-size:11px;color:var(--text-muted)">300₽</div>
+              </div>
+              <div id="premiumPlanYearly" class="k-settings-item" style="flex:1;flex-direction:column;align-items:center;gap:4px;padding:14px;border:2px solid var(--border-color);border-radius:14px;cursor:pointer;position:relative" onclick="K.settings.selectPremiumPlan('yearly')">
+                <div style="position:absolute;top:-8px;background:linear-gradient(135deg,#fb6340,#2dce89);color:#fff;font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px">−17%</div>
+                <div style="font-weight:700">12 months</div><div style="font-size:22px;font-weight:800;background:linear-gradient(135deg,#fb6340,#2dce89);-webkit-background-clip:text;-webkit-text-fill-color:transparent" id="premiumPriceYearly">1200 ⭐</div><div style="font-size:11px;color:var(--text-muted)">2990₽ • save 660₽</div>
+              </div>
+            </div>
+            <button class="k-btn k-btn-primary" style="width:100%;padding:12px;font-weight:700" onclick="K.settings.payPremium()"><i class="fas fa-star"></i> Pay with Stars</button>
+            <button class="k-btn" style="width:100%;margin-top:8px;padding:12px;font-weight:700;background:#229ED9;color:white;border:none" onclick="K.settings.connectTelegram()"><i class="fab fa-telegram"></i> Connect Telegram — send /start premium_<span id="premiumConnectId">...</span></button>
+            <button class="k-btn k-btn-secondary" style="width:100%;margin-top:8px;padding:10px" onclick="K.settings.checkPremium()"><i class="fas fa-sync"></i> Check status</button>
+            <div id="premiumPayStatus" style="margin-top:10px;padding:10px;border-radius:10px;font-size:12px;display:none"></div>
+            <div style="font-size:11px;color:var(--text-muted);text-align:center;margin-top:8px">Charges Stars via <code>@kiselgram_bot</code> • <a href="#" onclick="K.settings.openPremiumWebApp();return false">Open WebApp</a> • <a href="#" onclick="K.settings.connectTelegram();return false">Telegram bot</a></div>
+          </div>
+          <div class="k-settings-section">
+            <div class="k-settings-title">Manage</div>
+            <div class="k-settings-item"><span>Promo code</span><div style="display:flex;gap:6px"><input class="k-input" id="premiumPromo" placeholder="KISEL-..." style="flex:1"><button class="k-btn k-btn-secondary" style="padding:6px 12px;font-size:12px" onclick="K.settings.applyPromo()">Apply</button></div></div>
+            <div class="k-settings-item"><span>Auto-renew</span><button class="k-btn k-btn-secondary" style="padding:6px 12px;font-size:12px" onclick="K.settings.cancelPremium()"><i class="fas fa-times"></i> Cancel</button></div>
+            <div class="k-settings-item" style="flex-direction:column;align-items:stretch"><span style="font-size:12px;color:var(--text-muted)">Logo: <code>/static/img/premium/logo.svg</code> • emoji <code>5285476321705633458</code> <img src="/static/custom_emoji/kiselgram_premium.webp" style="width:16px;height:16px;vertical-align:middle"> • locales <code>config/locales.toml</code></span></div>
+          </div>
+        </div>
     </div>
 
     <div class="k-chat-view" id="chatView">
@@ -292,9 +369,9 @@
           </div>
           <div class="k-cp-section">
             <label class="k-cp-label">Theme</label>
-            <div class="k-theme-toggle" onclick="K.settings.toggleTheme()">
+            <div class="k-theme-toggle" onclick="if(event.target.closest('.k-switch')) return; K.settings.toggleTheme()">
               <span><i class="fas fa-moon" id="cpThemeIcon"></i> <span id="cpThemeLabel">Dark Mode</span></span>
-              <label class="k-switch"><input type="checkbox" id="cpThemeSwitch" onchange="K.settings.toggleTheme()"><span class="k-slider"></span></label>
+              <label class="k-switch" onclick="event.stopPropagation()"><input type="checkbox" id="cpThemeSwitch" onchange="K.settings.toggleTheme()"><span class="k-slider"></span></label>
             </div>
           </div>
           <div class="k-cp-section">
@@ -379,10 +456,17 @@
         <button class="k-format-btn" onclick="K.features.applyFormat('blockquote')" title="Blockquote"><i class="fas fa-quote-right"></i></button>
       </div>
       <div class="k-input-area k-hidden" id="inputArea">
-        <button class="k-icon-btn" onclick="document.getElementById('fileInput').click()"><i class="fas fa-paperclip"></i></button>
-        <button class="k-icon-btn" onclick="K.features.toggleEmojiPicker()" title="Emoji / GIF" id="emojiBtn"><i class="fas fa-smile"></i></button>
+        <div class="k-input-menu-wrap" id="inputMenuWrap">
+          <button class="k-icon-btn" id="inputMenuBtn" onclick="K.chat.input.toggleMenu(event)" title="Options"><i class="fas fa-bars"></i></button>
+          <div class="k-input-menu" id="inputMenu" style="display:none" onclick="event.stopPropagation()">
+            <div class="k-input-menu-item" onclick="K.chat.input.menuAction('file')"><i class="fas fa-paperclip"></i> Attachment</div>
+            <div class="k-input-menu-item" onclick="K.chat.input.menuAction('emoji')"><i class="fas fa-smile"></i> Emoji / GIF</div>
+            <div class="k-input-menu-item" onclick="K.chat.input.menuAction('location')"><i class="fas fa-map-marker-alt"></i> Send Location</div>
+            <div class="k-input-menu-item" onclick="K.chat.input.menuAction('live')"><i class="fas fa-clock"></i> Share Live Location</div>
+            <div class="k-input-menu-item" onclick="K.chat.input.menuAction('voice')"><i class="fas fa-microphone"></i> Voice Message</div>
+          </div>
+        </div>
         <textarea class="k-message-input" id="messageInput" placeholder="Type a message..." rows="1" oninput="K.chat.input.handle()" onkeydown="K.chat.input.keydown(event)"></textarea>
-        <button class="k-icon-btn" id="voiceBtn" onclick="K.chat.voice.toggle()" title="Voice message"><i class="fas fa-microphone"></i></button>
         <button class="k-send-btn" id="sendBtn" onclick="K.chat.send()"><i class="fas fa-paper-plane"></i></button>
       </div>
       <div class="k-voice-recorder" id="voiceRecorder" style="display:none">
@@ -399,7 +483,56 @@
     <div class="k-modal" id="modalContent" onclick="event.stopPropagation()"></div>
   </div>
 
+  <div class="k-modal-overlay" id="liveLocationOverlay" style="display:none" onclick="K.chat.location.closeLiveModal()">
+    <div class="k-modal k-live-modal" onclick="event.stopPropagation()">
+      <div class="k-modal-header">
+        <h3>Share Live Location</h3>
+        <button class="k-icon-btn" onclick="K.chat.location.closeLiveModal()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="k-live-modal-body">
+        <div class="k-live-modal-section">
+          <div class="k-live-modal-title">Share for</div>
+          <div class="k-live-duration-options">
+            <button class="k-live-duration-btn active" data-min="15" onclick="K.chat.location.selectDuration(this,15)">15 min</button>
+            <button class="k-live-duration-btn" data-min="60" onclick="K.chat.location.selectDuration(this,60)">1 hour</button>
+            <button class="k-live-duration-btn" data-min="480" onclick="K.chat.location.selectDuration(this,480)">8 hours</button>
+            <button class="k-live-duration-btn" data-min="1440" onclick="K.chat.location.selectDuration(this,1440)">24 hours</button>
+          </div>
+          <div class="k-live-modal-hint">Your location updates in real time while sharing is active.</div>
+        </div>
+        <div class="k-live-modal-actions" style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+          <button class="k-btn k-btn-secondary" onclick="K.chat.location.closeLiveModal()">Cancel</button>
+          <button class="k-btn k-btn-primary" id="liveLocationConfirmBtn" onclick="K.chat.location.confirmLiveShare()">Start Sharing</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="k-modal-overlay" id="locationPickOverlay" style="display:none" onclick="K.chat.location.closePick()">
+    <div class="k-modal k-loc-pick-modal" onclick="event.stopPropagation()">
+      <div class="k-modal-header">
+        <h3 id="locPickTitle">Send Location</h3>
+        <button class="k-icon-btn" onclick="K.chat.location.closePick()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="k-loc-pick-body">
+        <button class="k-btn k-btn-secondary k-loc-pick-geo" id="locPickGeoBtn" onclick="K.chat.location.pickGeo()">
+          <i class="fas fa-location-arrow"></i> <span id="locPickGeoLabel">Try getting my location</span>
+        </button>
+        <div class="k-loc-pick-map-wrap" id="locPickMapWrap">
+          <div id="locPickMap"></div>
+          <div class="k-loc-pick-hint" id="locPickHint">Click on the map to place a dot</div>
+        </div>
+        <div class="k-loc-pick-coords" id="locPickCoords" style="display:none"></div>
+        <div class="k-loc-pick-actions">
+          <button class="k-btn k-btn-secondary" onclick="K.chat.location.closePick()">Cancel</button>
+          <button class="k-btn k-btn-primary" id="locPickSendBtn" disabled onclick="K.chat.location.pickConfirm()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="k-toast" id="toast"></div>
+  <div id="toastStack"></div>
 </div>
 
 <div class="k-incoming-overlay" id="incomingCallOverlay" style="display:none">
@@ -481,16 +614,27 @@
 <script src="{{ url_for('static', filename='js/k/groups.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/stories.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/saved.js') }}"></script>
-<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <script src="{{ url_for('static', filename='js/k/calls.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/music.js') }}"></script>
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="{{ url_for('static', filename='js/k/map.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/webapp.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/search.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/features.js') }}"></script>
-<script src="{{ url_for('static', filename='js/k/settings.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/notify.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/extras.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/group_extras.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/channel_extras.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/folders.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/misc.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/settings.js') }}?v=premium3"></script>
 <script src="{{ url_for('static', filename='js/k/profile.js') }}"></script>
 <script src="{{ url_for('static', filename='js/lib/qrcode.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/qrlogin.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/otp_widget.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/k/invite.js') }}"></script>
+<script src="{{ url_for('static', filename='js/k/tg.js') }}"></script>
 <script src="{{ url_for('static', filename='js/k/login_v3.js') }}"></script>
 <script>
 if (K.isDesktop) {
