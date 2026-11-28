@@ -69,6 +69,14 @@ Security (Sputnik v0.60-v0.64 class fixes applied)
     test_spav2_search.py fail the same way.
 [!] tests/test_client_api.py hangs order-dependently at
     test_activate_premium_already_premium (passes standalone).
+[!] rsync --delete to the production host intermittently drops the SSH
+    connection with large file lists (~21k files) and large binaries (>10MB,
+    e.g. kiselgram_school.zip). Deploy in small batches with --files-from,
+    and always exclude secrets/ so GCP credentials are never deleted.
+[!] After recreating the app container, nginx keeps the old upstream IP
+    cached and returns 502 until reloaded:
+    docker exec kiselgram-nginx-1 nginx -s reload.
+
 [!] RateLimiter._store and _ACCOUNT_FAILURES are in-memory: they persist
     across tests in one pytest process and do not work across workers
     (Redis/DB needed for production multi-worker).
@@ -706,6 +714,8 @@ Security (Sputnik v0.60-v0.64 class fixes applied)
 4. WHAT TO ADD NEXT
 ========================================================
 
+- Make nginx upstream resolution dynamic (resolver + `resolve` param) or pin
+  service IPs in compose so container recreation does not require a reload.
 - Fix conftest.py test isolation (separate test DB file, rebind engine).
 - Repair legacy failing suites (test_auth, test_chats) or mark xfail.
 - Investigate the order-dependent hang in test_client_api.py.
