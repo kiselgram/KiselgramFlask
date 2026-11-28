@@ -88,6 +88,13 @@ Security (Sputnik v0.60-v0.64 class fixes applied)
 3. WHAT WAS ADDED THIS TIME
 ========================================================
 
+[28.11.2026] — Git: merged remote origin/main (93033ae, 'Add map feature')
+  into local v4.9.14. Resolution: kept local richer versions of admin_extras.py,
+  telegram_stars.py (Optional[str] typing), admin-new.js/admin-new2.js, premium.json,
+  admin-extras.css, and CHANGELOG history; merged notify_message() with remote's
+  try/except + location handling + local's 200-char attachment-aware preview.
+  Kept google-cloud-logging in requirements.txt.
+
 [28.11.2026] — Merge: integrated server-side Google Cloud Logging (v4.9.12/13) into local tree before deployment
   Files: app/utils/gcp_logging.py (new, from server), app/__init__.py (setup_gcp_logging() call in create_app),
          requirements.txt (google-cloud-logging>=3.10,<4), docker-compose.prod.yml (secrets mount, bot service, GCP env, SECRET_KEY),

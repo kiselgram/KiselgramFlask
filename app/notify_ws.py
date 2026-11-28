@@ -52,27 +52,38 @@ def notify_users(user_id, data):
 
 
 def notify_message(message, chat_type, chat_id, user_ids):
-    """Push a new-message event to every recipient's notification socket.
+    """Push a realtime 'new-message' event to every recipient's socket.
 
-    The V2 send endpoints (personal/group/channel) call this after commit;
-    the SPA handles the payload in static/js/k/notify.js -> K.notify.handleNotify.
+    Called by the V2 send endpoints after a successful commit. Never raises —
+    notification failures must not fail message delivery.
     """
-    if _socketio is None or not user_ids:
-        return
-
-    sender = getattr(message, 'sender', None)
-    preview = message.content or ''
-    if not preview and getattr(message, 'file_name', None):
-        preview = f'📎 {message.file_name}'
-
-    payload = {
-        'type': 'new-message',
-        'from_id': message.sender_id,
-        'from_username': sender.username if sender else None,
-        'chat_type': chat_type,
-        'chat_id': chat_id,
-        'message_id': message.id,
-        'content_preview': str(preview)[:200],
-    }
-    for uid in set(user_ids):
-        notify_users(uid, payload)
+    try:
+        if _socketio is None or not user_ids:
+            return
+        sender = getattr(message, 'sender', None)
+        preview = str(message.content or (getattr(message, 'emoji', None) or ''))
+        if not preview and getattr(message, 'file_name', None):
+            preview = f'📎 {message.file_name}'
+        is_location = bool(
+            getattr(message, 'file_type', None) == 'geo'
+            and getattr(message, 'lat', None) is not None
+            and getattr(message, 'lon', None) is not None
+        )
+        if is_location:
+            preview = '📍 Shared a location'
+        payload = {
+            'type': 'new-message',
+            'from_id': message.sender_id,
+            'from_username': sender.username if sender else None,
+            'chat_type': chat_type,
+            'chat_id': chat_id,
+            'message_id': message.id,
+            'content_preview': preview[:200],
+            'is_location': is_location,
+        }
+        for uid in set(user_ids):
+            if not uid or uid == message.sender_id:
+                continue
+            notify_users(uid, payload)
+    except Exception as e:
+        print(f'[notify] notify_message error: {e}')

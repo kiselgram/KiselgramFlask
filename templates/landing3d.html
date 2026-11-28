@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#05070f">
+    <title>Kiselgram — messaging, in motion</title>
+    <meta name="description" content="Kiselgram v4.8 — a fast, browser-based messaging platform with groups, channels, WebRTC calls, stories and end-to-end encrypted delivery.">
+    <meta property="og:title" content="Kiselgram — messaging, in motion">
+    <meta property="og:description" content="Scroll through five scenes of the browser-native messenger. v4.8.">
+    <meta property="og:type" content="website">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/landing3d.css') }}">
+
+    <script src="{{ url_for('static', filename='vendor/landing3d/gsap.min.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='vendor/landing3d/ScrollTrigger.min.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='vendor/landing3d/lenis.min.js') }}" defer></script>
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "/static/vendor/landing3d/three.module.js",
+            "three/addons/": "/static/vendor/landing3d/addons/"
+          }
+        }
+    </script>
+    <script type="module" src="{{ url_for('static', filename='js/landing3d.js') }}"></script>
+</head>
+<body class="kg-loading">
+<div class="kg-ambient" aria-hidden="true">
+    <div class="kg-ambient__glow kg-ambient__glow--a"></div>
+    <div class="kg-ambient__glow kg-ambient__glow--b"></div>
+    <div class="kg-ambient__grid"></div>
+    <div class="kg-ambient__noise"></div>
+</div>
+
+<canvas id="kg-canvas" aria-hidden="true"></canvas>
+<div id="kg-veil" aria-hidden="true"></div>
+
+<header class="kg-topbar">
+    <a class="kg-brand" href="/" aria-label="Kiselgram home">
+        <span class="kg-brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none"><path d="M4 16.5 28 5l-7.2 22-5.1-8.4L4 16.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m15.7 18.6 12.1-13.4" stroke="currentColor" stroke-width="1.8"/></svg>
+        </span>
+        <span class="kg-brand__text">Kiselgram<span class="kg-brand__dot">.</span></span>
+    </a>
+    <nav class="kg-nav" aria-label="Primary">
+        <a href="/#highway" data-goto="1">Platform</a>
+        <a href="/#ecosystem" data-goto="3">Ecosystem</a>
+        <a href="/#features" data-goto="4">14 features</a>
+        <a class="kg-nav__quiet" href="/home">Classic site</a>
+    </nav>
+    <div class="kg-topbar__actions">
+        <a class="kg-btn kg-btn--ghost" href="/auth/login">Sign in</a>
+        <a class="kg-btn kg-btn--primary" href="/k">Open messenger <span aria-hidden="true">↗</span></a>
+    </div>
+</header>
+
+<div class="kg-progress" aria-hidden="true">
+    <span class="kg-progress__label">SCROLL JOURNEY</span>
+    <div class="kg-progress__track"><div class="kg-progress__fill" id="kg-progress-fill"></div></div>
+    <span class="kg-progress__value" id="kg-progress-value">00%</span>
+    <ol class="kg-progress__dots" id="kg-progress-dots"></ol>
+</div>
+
+<div class="kg-chapter-id" aria-hidden="true">
+    <span id="kg-chapter-number">01</span>
+    <span class="kg-chapter-id__rule"></span>
+    <span id="kg-chapter-name">THE SIGNAL</span>
+</div>
+
+<main id="kg-scroll-space" aria-label="Kiselgram interactive product story">
+    <section class="kg-chapter" data-scene="0" id="signal" aria-label="Scene 1 — Hero"></section>
+    <section class="kg-chapter" data-scene="1" id="highway" aria-label="Scene 2 — Feature highway"></section>
+    <section class="kg-chapter" data-scene="2" id="portal" aria-label="Scene 3 — Encrypted portal"></section>
+    <section class="kg-chapter" data-scene="3" id="ecosystem" aria-label="Scene 4 — Ecosystem evolution"></section>
+    <section class="kg-chapter" data-scene="4" id="features" aria-label="Scene 5 — 14 feature tower"></section>
+</main>
+
+<div class="kg-stage-ui" id="kg-stage-ui">
+    <!-- 01 HERO -->
+    <div class="kg-overlay kg-overlay--hero" data-overlay="0">
+        <div class="kg-hero-copy">
+            <span class="kg-eyebrow"><span class="kg-eyebrow__pulse"></span> BROWSER-NATIVE · V4.8</span>
+            <p class="kg-hero-lede">Messages that arrive before the thought finishes.<br>Groups, channels, calls and stories — one fast web app.</p>
+            <div class="kg-hero-actions">
+                <a class="kg-btn kg-btn--primary kg-btn--lg" href="/k">Start chatting <span aria-hidden="true">→</span></a>
+                <a class="kg-btn kg-btn--ghost kg-btn--lg" href="/home">See the classic site</a>
+            </div>
+        </div>
+        <div class="kg-hero-foot">
+            <span class="kg-hero-foot__line"></span>
+            <span>THE PLANE IS THE POINT — FOLLOW THE CABLE DOWN</span>
+        </div>
+        <h1 class="kg-fallback-word" id="kg-fallback-word" aria-hidden="true">Kiselgram</h1>
+    </div>
+
+    <!-- 02 HIGHWAY -->
+    <div class="kg-overlay kg-overlay--highway" data-overlay="1">
+        <div class="kg-highway-head">
+            <span class="kg-eyebrow">02 / FEATURE HIGHWAY</span>
+            <p>The delivery pod never stops. Neither do your conversations.</p>
+            <div class="kg-wheel-readout"><span>WHEEL ROTATION</span><strong id="kg-wheel-value">0.00 rad</strong></div>
+        </div>
+        <div class="kg-cards-viewport">
+            <div class="kg-cards-track" id="kg-cards-track">
+                <article class="kg-card">
+                    <div class="kg-card__top"><span class="kg-card__num">01</span><span class="kg-card__tag">CORE</span></div>
+                    <div class="kg-card__icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 12h32v22H21l-9 7v-7H8V12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15 20h18M15 26h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+                    <h2>Instant Messaging</h2>
+                    <p>Personal chats with replies, reactions, read receipts, scheduling and encrypted-at-rest delivery.</p>
+                    <div class="kg-card__meta"><span>AES-256-GCM</span><span>REAL TIME</span></div>
+                </article>
+                <article class="kg-card">
+                    <div class="kg-card__top"><span class="kg-card__num">02</span><span class="kg-card__tag">SCALE</span></div>
+                    <div class="kg-card__icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle cx="17" cy="17" r="6" stroke="currentColor" stroke-width="2"/><circle cx="33" cy="19" r="5" stroke="currentColor" stroke-width="2"/><path d="M6 38c0-7 5-11 11-11s11 4 11 11M28 37c0-5 3-8 8-8s7 3 7 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+                    <h2>Groups &amp; Channels</h2>
+                    <p>Roles, permissions, invites and broadcast channels. Build a room of two or an audience of thousands.</p>
+                    <div class="kg-card__meta"><span>ROLES</span><span>BROADCAST</span></div>
+                </article>
+                <article class="kg-card kg-card--accent">
+                    <div class="kg-card__top"><span class="kg-card__num">03</span><span class="kg-card__tag">LIVE</span></div>
+                    <div class="kg-card__icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><rect x="5" y="11" width="26" height="26" rx="6" stroke="currentColor" stroke-width="2"/><path d="m31 20 12-7v22l-12-7v-8Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+                    <h2>WebRTC Video Calls</h2>
+                    <p>Camera, screen and voice in the browser. Rooms scale to <strong>50 participants</strong> without a plugin.</p>
+                    <div class="kg-card__meta"><span>50 PEOPLE</span><span>P2P / SFU</span></div>
+                </article>
+                <article class="kg-card">
+                    <div class="kg-card__top"><span class="kg-card__num">04</span><span class="kg-card__tag">MOMENTS</span></div>
+                    <div class="kg-card__icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="16" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/><path d="m21 17 12 7-12 7v-14Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+                    <h2>24h Stories</h2>
+                    <p>Photo, video and music moments that disappear after a day. Reactions and replies stay in the chat.</p>
+                    <div class="kg-card__meta"><span>24 HOURS</span><span>EPHEMERAL</span></div>
+                </article>
+            </div>
+        </div>
+        <div class="kg-highway-ticker" aria-hidden="true"><div class="kg-highway-ticker__inner">DELIVERY · ENCRYPTION · PRESENCE · SCALE · DELIVERY · ENCRYPTION · PRESENCE · SCALE ·&nbsp;</div></div>
+    </div>
+
+    <!-- 03 PORTAL -->
+    <div class="kg-overlay kg-overlay--portal" data-overlay="2">
+        <div class="kg-portal-badge" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none"><rect x="10" y="21" width="28" height="20" rx="5" stroke="currentColor" stroke-width="2"/><path d="M16 21v-6a8 8 0 0 1 16 0v6" stroke="currentColor" stroke-width="2"/><circle cx="24" cy="30" r="2.5" fill="currentColor"/></svg>
+        </div>
+        <span class="kg-eyebrow">03 / ENCRYPTED PORTAL</span>
+        <h2>Through the sealed door.</h2>
+        <p>The pod docks, the doors swing 110°, and the camera follows the payload into the dark.</p>
+        <div class="kg-portal-stats">
+            <div><strong>AES-256-GCM</strong><span>at-rest cipher</span></div>
+            <div><strong>110°</strong><span>door aperture</span></div>
+            <div><strong>0</strong><span>plugins required</span></div>
+        </div>
+    </div>
+
+    <!-- 04 EVOLUTION -->
+    <div class="kg-overlay kg-overlay--evolution" data-overlay="3">
+        <div class="kg-evolution-left">
+            <span class="kg-eyebrow">04 / ECOSYSTEM EVOLUTION</span>
+            <div class="kg-version" id="kg-version">v4.0</div>
+            <div class="kg-version-track"><span id="kg-version-fill"></span></div>
+            <p class="kg-evolution-sub" id="kg-milestone">A chat room. Clean, fast, ready to grow.</p>
+            <ul class="kg-milestones" id="kg-milestones"></ul>
+        </div>
+        <div class="kg-evolution-right">
+            <span class="kg-layer-caption">LAYERS ONLINE</span>
+            <div class="kg-layer-stack" id="kg-layer-stack"></div>
+        </div>
+    </div>
+
+    <!-- 05 TOWER -->
+    <div class="kg-overlay kg-overlay--tower" data-overlay="4">
+        <div class="kg-tower-intro">
+            <span class="kg-eyebrow">05 / INTERACTIVE TOWER</span>
+            <h2>Fourteen floors.<br>One messenger.</h2>
+            <p>Hover a glass floor to light it up. Click to step inside the feature.</p>
+        </div>
+        <div class="kg-tower-hint"><span class="kg-tower-hint__mouse" aria-hidden="true"></span> HOVER · CLICK · ESC TO EXIT</div>
+        <ol class="kg-tower-list" id="kg-tower-list" aria-label="Kiselgram features"></ol>
+    </div>
+</div>
+
+<div class="kg-tooltip" id="kg-tooltip" role="tooltip" aria-hidden="true"></div>
+<div class="kg-focus" id="kg-focus" aria-hidden="true">
+    <span class="kg-focus__eyebrow" id="kg-focus-num">FLOOR 01 / 14</span>
+    <h3 id="kg-focus-title">Instant Messaging</h3>
+    <p id="kg-focus-copy"></p>
+    <button type="button" class="kg-btn kg-btn--ghost" id="kg-focus-exit">← Back to tower</button>
+</div>
+
+<div class="kg-scroll-cue" id="kg-scroll-cue" aria-hidden="true">
+    <span>SCROLL TO EXPLORE</span>
+    <span class="kg-scroll-cue__mouse"><i></i></span>
+</div>
+
+<noscript>
+    <div class="kg-noscript">
+        <h1>Kiselgram</h1>
+        <p>This interactive story needs JavaScript. <a href="/home">View the classic site instead.</a></p>
+    </div>
+</noscript>
+</body>
+</html>
