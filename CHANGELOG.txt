@@ -2,10 +2,10 @@
   KISELGRAM — Messenger
   CHANGELOG / RECOMMENDATIONS
 ========================================================
-Last updated: 25.11.2026
+Last updated: 28.11.2026
 
 --------------------------------------------------------
-CURRENT VERSION: v4.9.9.11
+CURRENT VERSION: v4.9.14
 --------------------------------------------------------
 
 IMPORTANT: This file is updated automatically on every change
@@ -75,14 +75,17 @@ Security (Sputnik v0.60-v0.64 class fixes applied)
 [!] require_csrf() exists but is opt-in; enabling globally breaks
     cookie-authenticated clients and tests.
 [?] mypy reports repo-wide patterns (db.Model dynamic base, missing stubs).
-[!] After the 25.11 archive merge, config/kis.toml has
-    database.url = "sqlite:///kiselgram.db" (archive version) instead of the
-    previous absolute instance/kiselgram.db path. Confirm the intended DB file
-    before running the app or pytest — the tests truncate all tables.
 
 ========================================================
 3. WHAT WAS ADDED THIS TIME
 ========================================================
+
+[28.11.2026] — Merge: integrated server-side Google Cloud Logging (v4.9.12/13) into local tree before deployment
+  Files: app/utils/gcp_logging.py (new, from server), app/__init__.py (setup_gcp_logging() call in create_app),
+         requirements.txt (google-cloud-logging>=3.10,<4), docker-compose.prod.yml (secrets mount, bot service, GCP env, SECRET_KEY),
+         .dockerignore + .rsync-exclude (secrets/ excluded), CHANGELOG.txt.
+  Result: local tree now combines the DKISEL Sputnik/Telegram merge (v4.9.9.11) with the server's
+          Google Cloud Logging integration; safe to rsync --delete to production without losing logging.
 
 [25.11.2026] — Fix: added notify_message(message, chat_type, chat_id, user_ids)
   to app/notify_ws.py. The archived V2 send endpoints (messages.py, groups.py,
@@ -611,6 +614,93 @@ Security (Sputnik v0.60-v0.64 class fixes applied)
   User). Files: app/models.py, app/routes/spav2/sputnik.py,
   static/js/k/sputnik.js, tests/test_sputnik.py, docs/models.md,
   docs/sputnik-pack.md, AGENTS.md (54 models: 42 core + 12 Sputnik*).
+
+[09.11.2026] — v4.9.10: production server recovery (kiselgram.ru / kiselgram-main.ru)
+  Files: app/bot/telegram_api.py, app/routes/spav2/admin.py,
+         docker-compose.prod.yml, .env (restored), config/vless.json,
+         app/utils/i18n.py, config/locales.toml, templates/telegram_premium/*,
+         static/custom_emoji/*, static/img/premium/logo-*,
+         mailserver/mailserver.env.
+  - Restored missing .env: app had an empty DATABASE_URL and silently used the
+    stale SQLite file (12 users, 0 messages) instead of the production
+    Postgres (21 users, 150 messages, 31 chats). Set explicit
+    postgresql+psycopg2:// because SQLAlchemy 2.1 defaults postgresql:// to
+    psycopg3, which is not installed. Backups: /root/backups/2026-11-09/.
+  - Migrated the Postgres schema: added 27 missing columns across user, calls,
+    chats, poll, stories, video_calls, message and saved_message to match the
+    models (no data loss; harmless legacy columns left untouched).
+  - Restored missing app/utils/i18n.py, config/locales.toml, the
+    telegram_premium template and logo/custom-emoji assets; the Telegram
+    Stars blueprint loads again.
+  - docker-compose.prod.yml: pass SECRET_KEY to app and video; added the
+    previously undeclared bot service (telegram_premium_bot.py --with-flask,
+    healthcheck disabled); restored mailserver/mailserver.env.
+  - config/vless.json: xray SOCKS/HTTP inbounds bound to 0.0.0.0 (ports are
+    not published, so this stays network-local) so the bot can reach the
+    proxy; the bot now authenticates as @kiselgram_bot id=8538622641.
+  - app/bot/telegram_api.py: check_proxy() now derives host/port from
+    TELEGRAM_PROXY_SOCKS / TELEGRAM_PROXY_HTTP instead of hardcoded
+    127.0.0.1, removing false "closed" warnings in Docker.
+  - app/routes/spav2/admin.py: MAILADMIN_KEY is now read from the
+    MAILADMIN_INTERNAL_KEY environment variable (the old literal is kept as a
+    fallback); a strong key was generated and the app->mailadmin internal
+    call was verified with HTTP 200.
+  Verified: web /health 200, / 302, /mailadmin/ 302, /telegram-premium/ 200;
+  app running on Postgres and serving 21 users / 150 messages / 31 chats;
+  bot polling getUpdates with proxy check {'socks': 'open', 'http': 'open'}.
+
+[10.11.2026] — v4.9.11: mailserver account database restored (kiselgram.ru)
+  Files: mailserver/config/postfix-accounts.cf (recreated),
+         /root/mail-accounts-2026-11-10.txt (root-only credential file).
+  - The account DB postfix-accounts.cf was missing, so IMAP/SMTP auth was
+    broken even though all mailboxes still existed in the kiselgram_maildata
+    volume. Searched the server, every Docker volume and the backups: no
+    password hashes survived, so passwords were unrecoverable.
+  - Recreated all 12 mailboxes that have data with `setup email add` and a
+    unique strong password each: dkisel@kiselgram.ru, postmaster@kiselgram.ru,
+    test2@kiselgram.ru, testlogin@kiselgram.ru, auth@mail.kiselgram.ru,
+    dkisel@mail.kiselgram.ru, root@mail.kiselgram.ru, test1..test5
+    @mail.kiselgram.ru. Existing messages were preserved.
+  - Verified: `setup email list` shows all 12; doveadm auth succeeds for every
+    account; IMAP (993) and SMTP submission (587) logins succeed; mailadmin
+    internal API reports 12 accounts; web /mailadmin/ still 302.
+  - Passwords are stored in /root/mail-accounts-2026-11-10.txt (mode 600).
+    Users must update their mail clients with the new passwords.
+
+[11.11.2026] — v4.9.12: optional Google Cloud Logging integration
+  Files: app/utils/gcp_logging.py (new), app/__init__.py, requirements.txt,
+         docker-compose.prod.yml, .dockerignore, .env.
+  - Added google-cloud-logging (>=3.10,<4) and app/utils/gcp_logging.py with
+    setup_gcp_logging(): attaches a CloudLoggingHandler to the root, gunicorn
+    error/access and werkzeug loggers. Called once from create_app().
+  - Fully opt-in and safe: it is a no-op unless GOOGLE_CLOUD_PROJECT (or
+    GCP_PROJECT) and GOOGLE_APPLICATION_CREDENTIALS are set and the
+    credentials file exists. Any setup error is caught and only warned.
+  - docker-compose.prod.yml: app and bot mount ./secrets:/app/secrets:ro and
+    receive GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOG_NAME and
+    GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/gcp-logging.json.
+  - /root/kiselgram/secrets created (mode 700, owner uid 1000 = container
+    appuser) and excluded from the image via .dockerignore.
+  - Image rebuilt and app/bot recreated; app healthy, /health 200. With no
+    project/credentials yet, setup returns False and the app is unchanged.
+  - To activate: put the service-account JSON (roles/logging.logWriter) at
+    /root/kiselgram/secrets/gcp-logging.json (chown 1000:1000, chmod 600),
+    set GOOGLE_CLOUD_PROJECT in /root/kiselgram/.env, then recreate app/bot.
+
+[11.11.2026] — v4.9.13: Google Cloud Logging activated (project kiselgram-web)
+  Files: /root/kiselgram/secrets/gcp-logging.json (new, mode 600, owner 1000),
+         /root/kiselgram/.env (GOOGLE_CLOUD_PROJECT=kiselgram-web).
+  - Installed the service-account key logger@kiselgram-web.iam.gserviceaccount.com
+    (role logWriter) and set GOOGLE_CLOUD_PROJECT=kiselgram-web.
+  - Recreated app and bot; both now log "Google Cloud Logging enabled:
+    project=kiselgram-web log=kiselgram-app". App healthy, /health 200, no
+    errors. nginx reloaded.
+  - Verified write access (entries.write -> OK) and the CloudLoggingHandler
+    flush ("Sent all pending logs."). The SA has logWriter only, so reading
+    entries back via the API returns 403 by design; view them in the GCP
+    Logs Explorer (log name kiselgram-app).
+  - Note: the key JSON was copied from /Users/dkisel/Downloads; keep or delete
+    that local copy securely (it is a credential).
 
 ========================================================
 4. WHAT TO ADD NEXT

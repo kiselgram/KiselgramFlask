@@ -86,6 +86,13 @@ def create_app():
 
     print(f"✅ Database URI: {app.config['SQLALCHEMY_DATABASE_URI']}")
 
+    # Optional Google Cloud Logging (no-op unless GCP env/credentials are set)
+    try:
+        from app.utils.gcp_logging import setup_gcp_logging
+        setup_gcp_logging()
+    except Exception as e:
+        app.logger.warning(f"Google Cloud Logging not loaded: {e}")
+
     # Initialize extensions
     oauth.init_app(app)
     mail.init_app(app)

@@ -18,3 +18,4 @@ desktop-site/
 tests/
 .pytest_cache/
 mailserver/
+secrets/

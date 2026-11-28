@@ -14,3 +14,4 @@ mailserver/config/
 mailserver/mailserver.env
 ssl/
 desktop-site/download/
+secrets/

@@ -9,12 +9,17 @@ services:
       - uploads:/app/uploads
       - instance:/app/instance
       - ./config/kis.toml:/app/config/kis.toml:ro
+      - ./secrets:/app/secrets:ro
     environment:
       - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
       - VIDEO_HOST=video
       - VIDEO_PORT=5001
       - VIDEO_EXTERNAL_URL=https://web.kiselgram.ru
       - MAILADMIN_INTERNAL_KEY=${MAILADMIN_INTERNAL_KEY}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
+      - GOOGLE_CLOUD_LOG_NAME=${GOOGLE_CLOUD_LOG_NAME:-kiselgram-app}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/gcp-logging.json
     restart: always
     logging:
       driver: json-file
@@ -34,10 +39,42 @@ services:
       - VIDEO_HOST=0.0.0.0
       - VIDEO_PRODUCTION=1
       - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
       - VIDEO_EXTERNAL_URL=https://video.kiselgram.ru
       - PYTHONUNBUFFERED=1
       - MAILADMIN_INTERNAL_KEY=${MAILADMIN_INTERNAL_KEY}
     restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
+  bot:
+    image: kiselgram-app:latest
+    command: python telegram_premium_bot.py --with-flask
+    volumes:
+      - ./config/kis.toml:/app/config/kis.toml:ro
+      - ./config/vless.json:/app/config/vless.json:ro
+      - ./secrets:/app/secrets:ro
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_STARS_MONTHLY=${TELEGRAM_STARS_MONTHLY:-150}
+      - TELEGRAM_STARS_YEARLY=${TELEGRAM_STARS_YEARLY:-1200}
+      - TELEGRAM_PROXY_SOCKS=${TELEGRAM_PROXY_SOCKS:-socks5h://xray:10808}
+      - TELEGRAM_PROXY_HTTP=${TELEGRAM_PROXY_HTTP:-http://xray:10809}
+      - TELEGRAM_FORCE_PROXY=${TELEGRAM_FORCE_PROXY:-1}
+      - PYTHONUNBUFFERED=1
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
+      - GOOGLE_CLOUD_LOG_NAME=${GOOGLE_CLOUD_LOG_NAME:-kiselgram-app}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/gcp-logging.json
+    restart: always
+    healthcheck:
+      disable: true
     logging:
       driver: json-file
       options:
