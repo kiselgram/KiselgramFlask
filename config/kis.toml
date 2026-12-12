@@ -6,12 +6,11 @@ version = "2.0.0"
 debug = true
 host = "0.0.0.0"
 port = 5000
-secret_key = "your-secret-key-change-in-production"
+secret_key = "dev-secret-key-change-in-production"
 
 [database]
 url = "sqlite:///kiselgram.db"
 echo = false
-
 
 [server]
 workers = 4
@@ -22,16 +21,15 @@ enabled = true
 host = "0.0.0.0"
 port = 5001
 quality = "medium"
-max_size = 104857600  # 100MB
+max_size = 104857600
 auto_start = true
 
 [logging]
-# Logging configuration
 
 [logging.kiselgram]
 file = "kiselgram.log"
 level = "INFO"
-max_bytes = 10485760  # 10MB
+max_bytes = 10485760
 backup_count = 5
 
 [logging.video]
@@ -52,7 +50,7 @@ webhook_url = ""
 
 [uploads]
 folder = "uploads"
-max_size = 16777216  # 16MB
+max_size = 16777216
 allowed_images = [".jpg", ".jpeg", ".png", ".gif", ".bmp"]
 allowed_documents = [".pdf", ".doc", ".docx", ".txt", ".md"]
 allowed_videos = [".mp4", ".avi", ".mov", ".mkv"]
@@ -65,7 +63,14 @@ video_streaming = true
 file_sharing = true
 reactions = true
 
+[mail]
+server = "mail.kiselgram.ru"
+port = 587
+username = "Auth@mail.kiselgram.ru"
+password = "$uper$ecurePassWo_d"
+sender_name = "Kiselgram - Auth"
+sender_email = "auth@mail.kiselgram.ru"
 
 [google]
-client_id = "GOOGLE_OAUTH_CLIENT_ID_PLACEHOLDER"
-client_secret = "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"
+client_id = ""
+client_secret = ""

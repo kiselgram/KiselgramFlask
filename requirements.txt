@@ -16,3 +16,4 @@ PySocks
 tomli_w
 PyJWT>=2.8.0
 google-cloud-logging>=3.10,<4
+

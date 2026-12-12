@@ -284,8 +284,9 @@ def print_header():
     click.echo("\\ \\ \\    / /| |_/ / ___/ / /___/ /___/ /_/ / _, _/ ___ |/ /  / /      / / /")
     click.echo(" \\_\\_\\  /_/ |_/___//____/_____/_____/\\____/_/ |_/_/  |_/_/  /_/      /_/_/")
     click.echo("=" * 74)
-    click.echo("📱 Complete Messaging Platform v3.0")
+    click.echo("📱 Kiselgram Management Script v4.9.16")
     click.echo("👥 Groups | 📢 Channels | 📁 File Support | 🤖 Bots | 🎥 Video Server")
+    click.echo("   Screen Sharing & Whiteboard: ✅")
     click.echo("=" * 74)
 
 
@@ -674,6 +675,14 @@ def status():
     else:
         click.echo("Video Server: ❌ NOT RUNNING")
 
+    # Show video server features status
+    click.echo("\n📺 Video Server Features:")
+    if video_status:
+        # Check if whiteboard feature is active
+        wb_on = False  # Will be determined by actual server state
+        click.echo(f"  - Whiteboard: {'🟢 Active' if wb_on else '🔴 Inactive'}")
+        click.echo(f"  - Screen Sharing: {'🟢 Active' if wb_on else '🔴 Inactive'}")
+
 
 @cli.command()
 def setup():
@@ -691,14 +700,27 @@ def setup():
 
 
 @cli.command()
-def clean():
-    """Clean temporary files"""
+def ps():
+    """List running Kiselgram services"""
     print_header()
-    click.echo("\n🧹 Cleaning temporary files...")
-    for tmp in ['/tmp/run_kiselgram.py', '/tmp/run_video_server.py']:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-    click.echo("✅ Cleanup completed")
+    click.echo("\n🔍 Running Services")
+    click.echo("-" * 40)
+
+    main_status = load_status('main')
+    video_status = load_status('video')
+
+    if main_status:
+        click.echo(f"Main App:     ✅ RUNNING (PID: {main_status.get('pid')}, Port: {main_status.get('port')})")
+    else:
+        click.echo("Main App:     ❌ NOT RUNNING")
+
+    if video_status:
+        click.echo(f"Video Server: ✅ RUNNING (PID: {video_status.get('pid')}, Port: {video_status.get('port')})")
+        click.echo(f"              Features: Whiteboard & Screen Sharing")
+    else:
+        click.echo("Video Server: ❌ NOT RUNNING")
+
+    click.echo("\n💡 Use 'manage.py start' to start services, 'manage.py stop' to stop.")
 
 
 @cli.command()
@@ -716,6 +738,27 @@ def reset_db(yes):
             os.remove(db_file)
             click.echo(f"✓ Removed {db_file}")
     click.echo("✅ Database reset complete")
+
+
+@cli.command()
+def config():
+    """View and modify configuration"""
+    print_header()
+    c = load_config()
+    
+    click.echo("\n⚙️ Current Configuration")
+    click.echo("-" * 40)
+    
+    app_cfg = c.get('app', {})
+    vid_cfg = c.get('video', {})
+    
+    click.echo(f"  Main App:      {app_cfg.get('host', '0.0.0.0')}:{app_cfg.get('port', 5000)}")
+    click.echo(f"  Debug Mode:    {app_cfg.get('debug', True)}")
+    click.echo(f"  Video Server:  {vid_cfg.get('host', '0.0.0.0')}:{vid_cfg.get('port', 5001)}")
+    click.echo(f"  Video Enabled: {vid_cfg.get('enabled', True)}")
+    
+    click.echo("\n💡 Use 'manage.py start' with --port/--host to override")
+    click.echo("   Or edit config/kis.toml directly for permanent changes")
 
 
 @cli.command()

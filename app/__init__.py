@@ -208,9 +208,15 @@ def create_app():
         return {'status': 'ok'}
 
     @app.route('/', methods=['GET'])
+    @app.route('/3d', methods=['GET'])
     def index():
         if request.host.startswith('admin.'):
             return redirect(url_for('spav2_admin.admin_page'))
+        return render_template("landing3d.html")
+
+    @app.route('/home', methods=['GET'])
+    def classic_home():
+        """Legacy, non-3D marketing home page (kept for compatibility)."""
         return render_template("kiselgram-home.html")
 
     @app.route('/logout', methods=['GET'])

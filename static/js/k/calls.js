@@ -7,6 +7,9 @@ K.calls = {
   _pendingCall: null,     // incoming call data awaiting accept/reject
   _notifyWs: null,        // notification WebSocket
   _ringingTimeout: null,  // auto-cancel outgoing after 60s
+  _localStream: null,     // local media stream
+  _isScreenSharing: false, // whether screen is being shared
+  _whiteboardColor: '#ff0000',
 
   // ── Notification WebSocket (SPA → server, per-user via SocketIO) ──
   connectNotify() {
@@ -147,6 +150,186 @@ K.calls = {
     }
   },
 
+  // ── Screen sharing ──────────────────────────────────────────────
+  async startScreenShare() {
+    if (this._isScreenSharing) return;
+    try {
+      // Stop existing screen track if any
+      if (this._localStream) {
+        this._localStream.getTracks().forEach(t => t.stop());
+      }
+      // Get screen stream - prefer window screen capture
+      this._localStream = await navigator.mediaDevices.getUserMedia({
+        video: { cursor: 'always', displayMediaStream: null },
+        audio: false
+      });
+      this._isScreenSharing = true;
+      K.ui.toast('Screen sharing started', 'success');
+    } catch (e) {
+      console.error('Screen share failed:', e);
+      K.ui.toast('Screen sharing failed: ' + (e.name || e.message), 'error');
+      this._isScreenSharing = false;
+    }
+  },
+
+  stopScreenShare() {
+    if (!this._localStream) return;
+    this._localStream.getTracks().forEach(t => t.stop());
+    this._localStream = null;
+    this._isScreenSharing = false;
+    K.ui.toast('Screen sharing stopped', 'success');
+  },
+
+  // ── Whiteboard ──────────────────────────────────────────────────
+  async toggleWhiteboard() {
+    const wb = $('wb');
+    if (!wb) return;
+    if (wb.style.display === 'none' || wb.style.display === '') {
+      wb.style.display = 'block';
+      K.ui.toast('Whiteboard opened', 'success');
+      // Initialize canvas drawing locally
+      let drawing = false;
+      let lastX = 0, lastY = 0;
+      const wc = $('wc');
+      if (wc) {
+        wc.width = wb.clientWidth;
+        wc.height = wb.clientHeight;
+        wc.style.cursor = 'crosshair';
+        wc.addEventListener('mousedown', (e) => {
+          drawing = true;
+          lastX = e.offsetX;
+          lastY = e.offsetY;
+        });
+        wc.addEventListener('mousemove', (e) => {
+          if (!drawing) return;
+          const ctx = wc.getContext('2d');
+          ctx.strokeStyle = '#ff0000';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(lastX, lastY);
+          ctx.lineTo(e.offsetX, e.offsetY);
+          ctx.stroke();
+          lastX = e.offsetX;
+          lastY = e.offsetY;
+          // Send to other participants
+          io2.emit('whiteboard-draw', {
+            room: K.calls._activeRoomId,
+            points: [{from: {x: lastX, y: lastY}, to: {x: e.offsetX, y: e.offsetY}}],
+            color: '#ff0000'
+          });
+        });
+        wc.addEventListener('mouseup', () => {
+          drawing = false;
+        });
+        wc.addEventListener('mouseleave', () => {
+          drawing = false;
+        });
+      }
+    } else {
+      wb.style.display = 'none';
+      K.ui.toast('Whiteboard closed', 'success');
+    }
+  },
+
+  // ── Toggle audio/video/screen ───────────────────────────────────
+  async toggleAudio() {
+    if (!this._localStream) return;
+    this._localStream.getAudioTracks().forEach(t => t.enabled = !t.enabled);
+    const btn = $('mb');
+    if (btn) {
+      btn.classList.toggle('off', !this._localStream.getAudioTracks()[0].enabled);
+      btn.querySelector('i').className = this._localStream.getAudioTracks()[0].enabled
+        ? 'fas fa-microphone' : 'fas fa-microphone-slash';
+      btn.querySelector('span').textContent = this._localStream.getAudioTracks()[0].enabled ? 'Mute' : 'Unmute';
+    }
+    io2.emit('toggle-audio', {room: K.calls._activeRoomId, muted: !this._localStream.getAudioTracks()[0].enabled});
+  },
+
+  async toggleVideo() {
+    if (!this._localStream) return;
+    this._localStream.getVideoTracks().forEach(t => t.enabled = !t.enabled);
+    const btn = $('cb');
+    if (btn) {
+      btn.classList.toggle('off', !this._localStream.getVideoTracks()[0].enabled);
+      btn.querySelector('i').className = this._localStream.getVideoTracks()[0].enabled
+        ? 'fas fa-video' : 'fas fa-video-slash';
+      btn.querySelector('span').textContent = this._localStream.getVideoTracks()[0].enabled ? 'Camera' : 'Camera Off';
+    }
+    io2.emit('toggle-video', {room: K.calls._activeRoomId, enabled: this._localStream.getVideoTracks()[0].enabled});
+  },
+
+  async toggleScreen() {
+    await K.calls.startScreenShare();
+    if (K.calls._localStream) {
+      // Replace video track with screen share track
+      const screenTrack = K.calls._localStream.getVideoTracks()[0];
+      // Update the video element source
+      const videoEl = $('sv');
+      if (videoEl) videoEl.srcObject = K.calls._localStream;
+    }
+    io2.emit('toggle-screen', {room: K.calls._activeRoomId, enabled: K.calls._isScreenSharing});
+  },
+
+  // ── Handle whiteboard events from server ──────────────────────────
+  _wbHistory: [],
+  _wbIndex: 0,
+
+  handleWhiteboardHistory(pointsList) {
+    // Replay drawing history on canvas
+    const wb = $('wb');
+    const wc = $('wc');
+    if (!wb || !wc) return;
+    const ctx = wc.getContext('2d');
+    ctx.clearRect(0, 0, wc.width, wc.height);
+    K.calls._wbHistory = pointsList || [];
+    K.calls._wbIndex = 0;
+    this._drawNextWhiteboard();
+  },
+
+  _drawNextWhiteboard() {
+    if (K.calls._wbIndex >= K.calls._wbHistory.length) return;
+    const step = K.calls._wbHistory[K.calls._wbIndex];
+    if (step && step.from && step.to) {
+      const ctx = $('wc').getContext('2d');
+      ctx.strokeStyle = step.color || '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(step.from.x, step.from.y);
+      ctx.lineTo(step.to.x, step.to.y);
+      ctx.stroke();
+    }
+    K.calls._wbIndex++;
+    setTimeout(() => K.calls._drawNextWhiteboard(), 50);
+  },
+
+  // ── Handle whiteboard draw from other participants ────────────────
+  _wbDrawing: false,
+  _wbLastPoint: {x: 0, y: 0},
+
+  handleWhiteboardDraw(from, to, color) {
+    const wc = $('wc');
+    if (!wc) return;
+    const ctx = wc.getContext('2d');
+    ctx.strokeStyle = color || this._whiteboardColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  },
+
+  // ── Handle whiteboard events from server ────────────────────────
+  io2.on('whiteboard-history', d => {
+    K.calls.handleWhiteboardHistory(d.points || []);
+  });
+
+  io2.on('whiteboard-draw', d => {
+    const {from, to, color} = d;
+    if (from && to) {
+      K.calls.handleWhiteboardDraw(from, to, color);
+    }
+  });
+
   // ── Start / join a video room (iframe mode) ──
   start(url, callId) {
     this._hideOutgoing();
@@ -161,62 +344,3 @@ K.calls = {
     this._updateTimer();
     this._timer = setInterval(this._updateTimer, SECOND_MS);
   },
-
-  _updateTimer() {
-    if (!K.calls._started) return;
-    const elapsed = Math.floor((Date.now() - K.calls._started) / SECOND_MS);
-    const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
-    const s = String(elapsed % 60).padStart(2, '0');
-    const t = m + ':' + s;
-    const vcd = $('videoCallDuration'); if (vcd) vcd.textContent = t;
-    const md = $('miniDuration'); if (md) md.textContent = t;
-  },
-
-  minimize() {
-    const vo = $('videoOverlay'); if (vo) vo.style.display = 'none';
-    const vm = $('videoMinimized'); if (vm) vm.style.display = 'flex';
-  },
-
-  maximize() {
-    const vm = $('videoMinimized'); if (vm) vm.style.display = 'none';
-    const vo = $('videoOverlay'); if (vo) vo.style.display = 'flex';
-  },
-
-  endCall() {
-    clearInterval(K.calls._timer);
-    K.calls._timer = null;
-    K.calls._started = null;
-    if (this._activeCallId) {
-      K.api.post(V2 + '/calls/' + this._activeCallId + '/end').catch(() => {});
-      this._activeCallId = null;
-    }
-    const vo = $('videoOverlay'); if (vo) vo.style.display = 'none';
-    const vm = $('videoMinimized'); if (vm) vm.style.display = 'none';
-    const frame = $('videoFrame');
-    if (frame) frame.innerHTML = '<div class="k-loader" style="margin:auto"></div>';
-    K.chat.loadList();
-  },
-
-  // ── Call history ──
-  async load() {
-    const list = $('callsList'); if (!list) return;
-    list.innerHTML = K.ui.loader();
-    try {
-      const d = await K.api.get(V2 + '/calls/history');
-      if (d.success) {
-        const calls = d.data?.calls || [];
-        if (!calls.length) { list.innerHTML = '<div class="k-empty"><i class="fas fa-phone-alt"></i><h3>No calls yet</h3></div>'; return; }
-        list.innerHTML = calls.map(c => `
-          <div class="k-call-item" onclick="K.chat.open('personal',${c.peer_id||c.other_user_id})">
-            <div class="k-call-icon"><i class="fas fa-phone-alt"></i></div>
-            <div class="k-call-info">
-              <div class="k-call-name">${esc(c.peer_name||'Unknown')}</div>
-              <div class="k-call-meta">${c.direction==='outgoing'?'Outgoing':'Incoming'} · ${c.status||'ended'} · ${c.duration ? Math.floor(c.duration/60)+'m' : '--'}</div>
-            </div>
-            <div class="k-call-time">${fmtTime(c.created_at)}</div>
-          </div>
-        `).join('');
-      }
-    } catch(e) { list.innerHTML = '<div class="k-empty">Failed to load</div>'; }
-  }
-};

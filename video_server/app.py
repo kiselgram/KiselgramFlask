@@ -1,3 +1,6 @@
+from gevent import monkey
+monkey.patch_all()  # Must be at the very top, before other imports
+
 import os, uuid, time, logging, threading
 from datetime import datetime, timezone
 from flask import Flask, render_template, request, jsonify
@@ -17,12 +20,41 @@ app.config.update(
     MAX_ROOM_AGE=7200, TRUSTED_PROXIES=int(os.environ.get('TRUSTED_PROXIES', '1')),
     PRODUCTION=os.environ.get('VIDEO_PRODUCTION', '').lower() in ('1', 'true', 'yes'),
 )
-CORS(app, origins=['https://kiselgram.ru', 'https://web.kiselgram.ru', 'https://status.kiselgram.ru', 'http://localhost:5500'])
+
+# ---- CORS / Socket.IO origins ----
+ALLOWED_ORIGINS = [
+    'https://kiselgram.ru',
+    'https://web.kiselgram.ru',
+    'https://status.kiselgram.ru',
+]
+
+if not app.config['PRODUCTION']:
+    ALLOWED_ORIGINS += [
+        'http://localhost:5001',
+        'http://127.0.0.1:5001',
+        f"http://localhost:{app.config['PORT']}",
+        f"http://127.0.0.1:{app.config['PORT']}",
+        'http://localhost:5500',
+        'http://127.0.0.1:5500',
+    ]
+
+CORS(app, origins=ALLOWED_ORIGINS)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=app.config['TRUSTED_PROXIES'], x_proto=1, x_host=1)
-socketio = SocketIO(app, cors_allowed_origins=["https://kiselgram.ru", "https://web.kiselgram.ru", "https://status.kiselgram.ru"], ping_timeout=60, ping_interval=25)
+
+# Changed to gevent
+socketio = SocketIO(
+    app,
+    cors_allowed_origins=ALLOWED_ORIGINS,
+    async_mode='gevent',
+    ping_timeout=60,
+    ping_interval=25,
+)
 
 rooms, participants, calls, user_socks = {}, {}, {}, {}
 MAX_ROOM_AGE_EMPTY = 300
+
+# Whiteboard state: room_id -> list of {sid, color, points}
+whiteboards = {}  # room_id -> list
 
 _main_app = None
 def _ensure_db():
@@ -259,13 +291,17 @@ def handle_join(data):
     participants.setdefault(rid,{})
     sid = request.sid
     participants[rid][sid] = {'username':username,'user_id':str(uid),'audio':True,'video':True,
-                              'joined_at':datetime.now(timezone.utc).isoformat()}
+                              'screen':False,'joined_at':datetime.now(timezone.utc).isoformat()}
     join_room(f'room-{rid}')
     emit('user-joined',{'sid':sid,'username':username,'user_id':str(uid),'count':len(participants[rid])},
          room=f'room-{rid}',include_self=False)
+    # Send whiteboard history to the new user
+    wb = whiteboards.get(rid, [])
+    emit('whiteboard-history',{'points': [p['points'] for p in wb], 'color': [p['color'] for p in wb]},
+         room=sid)
     emit('room-info',{'room_id':rid,'room_name':rooms[rid].get('name'),'participants':[
         {'sid':s,'username':u['username'],'user_id':u['user_id'],
-         'audio':u.get('audio',True),'video':u.get('video',True)}
+         'audio':u.get('audio',True),'video':u.get('video',True),'screen':u.get('screen',False)}
         for s,u in participants[rid].items() if s != sid]},room=sid)
 
 @socketio.on('offer')
@@ -288,6 +324,36 @@ def h_video(d):
         participants[d['room']][request.sid]['video'] = d.get('enabled',True)
         emit('user-video-changed',{'sid':request.sid,'enabled':d.get('enabled',True)},
              room=f'room-{d["room"]}',include_self=False)
+
+@socketio.on('toggle-screen')
+def h_screen(d):
+    if d.get('room') in participants and request.sid in participants[d['room']]:
+        participants[d['room']][request.sid]['screen'] = d.get('enabled',True)
+        emit('user-screen-changed',{'sid':request.sid,'enabled':d.get('enabled',True)},
+             room=f'room-{d["room"]}',include_self=False)
+
+# Whiteboard drawing
+@socketio.on('whiteboard-draw')
+def h_whiteboard_draw(d):
+    rid = d.get('room')
+    if rid not in participants or request.sid not in participants[rid]: return
+    # Store the draw event for broadcast
+    points = d.get('points', [])
+    color = d.get('color', '#ff0000')
+    if rid not in whiteboards:
+        whiteboards[rid] = []
+    whiteboards[rid].append({'sid': request.sid, 'color': color, 'points': points})
+    # Broadcast to all other participants in the room
+    emit('whiteboard-draw',{'points': points, 'color': color, 'from': request.sid},
+         room=f'room-{rid}', include_self=False)
+
+@socketio.on('whiteboard-clear')
+def h_whiteboard_clear(d):
+    rid = d.get('room')
+    if rid not in participants or request.sid not in participants[rid]: return
+    if rid in whiteboards:
+        whiteboards[rid] = []
+    emit('whiteboard-clear', room=f'room-{rid}')
 
 @socketio.on('chat-message')
 def h_chat(d):
