@@ -53,6 +53,9 @@ socketio = SocketIO(
 rooms, participants, calls, user_socks = {}, {}, {}, {}
 MAX_ROOM_AGE_EMPTY = 300
 
+# Screen annotations: room_id -> list of {sid, color, points}
+annotations = {}
+
 # Whiteboard state: room_id -> list of {sid, color, points}
 whiteboards = {}  # room_id -> list
 
@@ -295,9 +298,9 @@ def handle_join(data):
     join_room(f'room-{rid}')
     emit('user-joined',{'sid':sid,'username':username,'user_id':str(uid),'count':len(participants[rid])},
          room=f'room-{rid}',include_self=False)
-    # Send whiteboard history to the new user
-    wb = whiteboards.get(rid, [])
-    emit('whiteboard-history',{'points': [p['points'] for p in wb], 'color': [p['color'] for p in wb]},
+    # Send annotation history to the new user
+    ab = annotations.get(rid, [])
+    emit('annotation-history',{'points': [p['points'] for p in ab], 'color': [p['color'] for p in ab]},
          room=sid)
     emit('room-info',{'room_id':rid,'room_name':rooms[rid].get('name'),'participants':[
         {'sid':s,'username':u['username'],'user_id':u['user_id'],
@@ -331,6 +334,29 @@ def h_screen(d):
         participants[d['room']][request.sid]['screen'] = d.get('enabled',True)
         emit('user-screen-changed',{'sid':request.sid,'enabled':d.get('enabled',True)},
              room=f'room-{d["room"]}',include_self=False)
+
+# Screen annotations
+@socketio.on('annotation-draw')
+def h_annotation_draw(d):
+    rid = d.get('room')
+    if rid not in participants or request.sid not in participants[rid]: return
+    # Store the annotation for broadcast
+    points = d.get('points', [])
+    color = d.get('color', '#ff0000')
+    if rid not in annotations:
+        annotations[rid] = []
+    annotations[rid].append({'sid': request.sid, 'color': color, 'points': points})
+    # Broadcast to all other participants in the room
+    emit('annotation-draw',{'points': points, 'color': color, 'from': request.sid},
+         room=f'room-{rid}', include_self=False)
+
+@socketio.on('annotation-clear')
+def h_annotation_clear(d):
+    rid = d.get('room')
+    if rid not in participants or request.sid not in participants[rid]: return
+    if rid in annotations:
+        annotations[rid] = []
+    emit('annotation-clear', room=f'room-{rid}')
 
 # Whiteboard drawing
 @socketio.on('whiteboard-draw')

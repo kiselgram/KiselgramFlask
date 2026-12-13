@@ -6,7 +6,7 @@
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/k.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/otp_widget.css') }}?v=2">
-<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" /><link rel="stylesheet" href="{{ url_for("static", filename="css/landing3d.css") }}">
 {% endblock %}
 {% block content %}
 <div id="splashScreen" class="k-splash">
@@ -646,4 +646,5 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/static/js/sw.js').catch(function(){});
 }
 </script>
+<script src="{{ url_for("static", filename="js/k/landing3d.js") }}"></script>
 {% endblock %}

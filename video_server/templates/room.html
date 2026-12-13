@@ -118,9 +118,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
 <div id="co" class="call-overlay">
   <div class="remote-wrap" id="rw"><video id="rv" autoplay playsinline></video></div>
   <div class="self-wrap" id="sw"><video id="sv" autoplay playsinline muted></video><div class="self-badge" id="smb"><i class="fas fa-microphone-slash"></i></div></div>
-  <div class="whiteboard" id="wb" style="position:absolute;top:0;left:0;width:200px;height:200px;border:2px solid rgba(255,255,255,.3);border-radius:12px;background:#1a1a2e;display:none;overflow:hidden;z-index:10">
-    <canvas id="wc" width="200" height="200" style="display:block;cursor:crosshair"></canvas>
-  </div>
+  <div class="annotation-overlay" id="ao" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;display:none;z-index:20;"></div>
   <div class="call-status" id="cs"><div class="status-avatar" id="sa">{{ room_name[:1].upper() }}</div><div class="status-name" id="sn">{{ room_name }}</div><div class="status-text" id="st"></div></div>
   <div class="incoming-overlay" id="io">
     <div class="incoming-avatar" id="ia">{{ room_name[:1].upper() }}</div>
@@ -142,7 +140,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;b
     <button class="ctrl-btn" id="fb" onclick="flip()"><i class="fas fa-camera-retro"></i><span>Flip</span></button>
     <button class="ctrl-btn" id="cb" onclick="tog('cam')"><i class="fas fa-video"></i><span>Camera</span></button>
     <button class="ctrl-btn" onclick="K.calls.toggleScreen()"><i class="fas fa-desktop"></i><span>Screen</span></button>
-    <button class="ctrl-btn" onclick="K.calls.toggleWhiteboard()"><i class="fas fa-pen"></i><span>Whiteboard</span></button>
+    <button class="ctrl-btn" onclick="K.calls.toggleAnnotations()"><i class="fas fa-pen"></i><span>Annotations</span></button>
     <button class="ctrl-btn ctrl-full" onclick="toggleFullscreen()"><i class="fas fa-expand"></i><span>Full</span></button>
     <button class="ctrl-btn" onclick="tog('chat')"><i class="fas fa-comment"></i><span>Chat</span></button>
     <button class="ctrl-btn ctrl-end" onclick="end()"><i class="fas fa-phone-slash"></i></button>
@@ -290,6 +288,107 @@ function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60)
 function sendChat(){const i=$('ci'),m=i.value.trim();if(!m)return;i.value='';io2.emit('chat-message',{room:rid,message:m,username:u});addMsg('You',m,true)}
 function addMsg(sender,text,self){const b=$('cb2'),d=document.createElement('div');d.className='chat-msg';d.innerHTML='<div class="chat-sender">'+(self?'You':sender)+'</div><div class="chat-text">'+esc(text)+'</div>';b.appendChild(d);b.scrollTop=b.scrollHeight}
 $('ci').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat()});
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+
+// Annotation overlay
+K = K || {};
+K.calls = K.calls || {};
+K.calls.annotations = {points: [], color: '#ff0000', drawing: false};
+K.calls.annotationCanvas = null;
+
+K.calls.toggleAnnotations = function() {
+  const ao = $('ao');
+  if (!ao) return;
+  if (ao.style.display === 'none' || ao.style.display === '') {
+    ao.style.display = 'block';
+    K.calls.annotationCanvas = document.createElement('canvas');
+    ao.appendChild(K.calls.annotationCanvas);
+    K.calls.annotationCanvas.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:auto;cursor:crosshair;';
+    K.calls.annotationCanvas.width = ao.clientWidth;
+    K.calls.annotationCanvas.height = ao.clientHeight;
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+    K.calls.annotationCanvas.addEventListener('mousedown', (e) => {
+      drawing = true;
+      lastX = e.offsetX;
+      lastY = e.offsetY;
+    });
+    K.calls.annotationCanvas.addEventListener('mousemove', (e) => {
+      if (!drawing) return;
+      const ctx = K.calls.annotationCanvas.getContext('2d');
+      ctx.strokeStyle = K.calls.annotations.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(e.offsetX, e.offsetY);
+      ctx.stroke();
+      lastX = e.offsetX;
+      lastY = e.offsetY;
+      // Send to other participants
+      io2.emit('annotation-draw', {
+        room: rid,
+        points: [{from: {x: lastX, y: lastY}, to: {x: e.offsetX, y: e.offsetY}}],
+        color: K.calls.annotations.color
+      });
+    });
+    K.calls.annotationCanvas.addEventListener('mouseup', () => {
+      drawing = false;
+    });
+    K.calls.annotationCanvas.addEventListener('mouseleave', () => {
+      drawing = false;
+    });
+  } else {
+    ao.style.display = 'none';
+    K.calls.annotationCanvas = null;
+  }
+};
+
+// Handle annotation history from server
+io2.on('annotation-history', d => {
+  const ao = $('ao');
+  const ctx = ao.getContext ? ao.getContext('2d') : null;
+  if (!ctx || !ao) return;
+  ctx.clearRect(0, 0, ao.width, ao.height);
+  K.calls.annotations.points = d.points || [];
+  K.calls.annotations.color = d.color || '#ff0000';
+  K.calls.annotations.drawing = false;
+  // Draw stored points
+  for (let i = 0; i < K.calls.annotations.points.length; i++) {
+    const p = K.calls.annotations.points[i];
+    if (p.from && p.to) {
+      ctx.strokeStyle = p.color || '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.from.x, p.from.y);
+      ctx.lineTo(p.to.x, p.to.y);
+      ctx.stroke();
+    }
+  }
+});
+
+// Handle annotation draw from other participants
+io2.on('annotation-draw', d => {
+  const ao = $('ao');
+  if (!ao) return;
+  const ctx = ao.getContext('2d');
+  if (!ctx) return;
+  ctx.strokeStyle = d.color || '#ff0000';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(d.from.x, d.from.y);
+  ctx.lineTo(d.to.x, d.to.y);
+  ctx.stroke();
+});
+
+// Handle annotation clear from other participants
+io2.on('annotation-clear', () => {
+  const ao = $('ao');
+  if (!ao) return;
+  const ctx = ao.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, ao.width, ao.height);
+});
+
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
 
 

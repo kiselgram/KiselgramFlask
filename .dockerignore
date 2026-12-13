@@ -19,3 +19,16 @@ tests/
 .pytest_cache/
 mailserver/
 secrets/
+
+.git
+.venv
+venv
+__pycache__
+*.tar
+*.gz
+
+.venv
+node_modules
+static/stickers/*
+!static/stickers/animatedemoji
+
